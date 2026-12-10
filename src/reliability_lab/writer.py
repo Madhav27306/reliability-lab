@@ -8,7 +8,6 @@ from dataclasses import asdict
 from pathlib import Path
 
 from reliability_lab.faults import fault_to_dict
-from reliability_lab.profiles import get_profile
 from reliability_lab.schema import (
     COLUMN_NAMES,
     COLUMNS,
@@ -16,7 +15,7 @@ from reliability_lab.schema import (
     coerce_record,
     validate_series,
 )
-from reliability_lab.simulator import CYCLE_DURATION_S, SimConfig, simulate
+from reliability_lab.simulator import CYCLE_DURATION_S, SimConfig, resolve_profile, simulate
 
 
 def meta_path_for(log_path: Path) -> Path:
@@ -28,7 +27,7 @@ def meta_path_for(log_path: Path) -> Path:
 def build_meta(config: SimConfig, sample_count: int, fmt: str) -> dict[str, object]:
     """Run metadata. Wall-clock time is omitted so the sidecar stays reproducible."""
 
-    profile = get_profile(config.profile)
+    profile = resolve_profile(config)
     return {
         "schema_version": SCHEMA_VERSION,
         "format": fmt,

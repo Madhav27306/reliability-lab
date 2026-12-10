@@ -71,13 +71,19 @@ NET_NORTH_M = 2.0 * CRUISE_SPEED_MPS / YAW_RATE_RPS
 
 @dataclass(frozen=True)
 class SimConfig:
-    """Everything required to reproduce a run, aside from output format."""
+    """Everything required to reproduce a run, aside from output format.
+
+    ``profile`` names a built-in environment. Set ``environment`` to run a
+    custom stress point (a sweep step) instead. When both are set, the names
+    must match.
+    """
 
     seed: int
     profile: str
     cycles: int = 1
     sample_rate_hz: float = 10.0
     fault: Fault | None = None
+    environment: EnvironmentProfile | None = None
 
 
 @dataclass(frozen=True)
@@ -106,11 +112,23 @@ def det_uniform(seed: int, index: int, channel: int) -> float:
     return (x / 4294967295.0) * 2.0 - 1.0
 
 
+def resolve_profile(config: SimConfig) -> EnvironmentProfile:
+    """Return the environment for a run, built-in or an explicit sweep point."""
+
+    if config.environment is None:
+        return get_profile(config.profile)
+    if config.profile != config.environment.name:
+        raise ValueError(
+            f"profile name {config.profile!r} does not match environment {config.environment.name!r}"
+        )
+    return config.environment
+
+
 def simulate(config: SimConfig) -> list[dict[str, object]]:
     """Generate every telemetry sample for a configuration."""
 
     _validate_config(config)
-    profile = get_profile(config.profile)
+    profile = resolve_profile(config)
     sample_count = int(round(config.cycles * CYCLE_DURATION_S * config.sample_rate_hz))
     dt = 1.0 / config.sample_rate_hz
     soc = INITIAL_SOC
@@ -133,7 +151,7 @@ def _validate_config(config: SimConfig) -> None:
         raise ValueError("cycles must be >= 1")
     if config.sample_rate_hz <= 0:
         raise ValueError("sample_rate_hz must be > 0")
-    get_profile(config.profile)
+    resolve_profile(config)
 
 
 def _sample(

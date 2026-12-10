@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reliability-lab"
-version = "0.1.0"
-description = "Deterministic drone telemetry simulator with seeded environmental stress and fault injection."
+version = "0.2.0"
+description = "Deterministic drone telemetry simulator and pytest validation runner."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Madhav Gupta" }]

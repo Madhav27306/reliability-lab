@@ -1,14 +1,16 @@
 # ReliabilityLab
 
-Phase 1 of a test harness for a **simulated** autonomous multirotor. This package is a deterministic device-under-test: given a seed, a named stress profile, and optional fault parameters, it writes the same drone telemetry log every time.
+Test harness for a **simulated** autonomous multirotor.
 
-The vehicle model is scripted, not a flight controller. It is here so later reliability tests have repeatable logs to score.
+Phase 1 is a deterministic device-under-test: a seed, a named stress profile, and optional fault parameters always write the same telemetry log. Phase 2 is a pytest test-plan runner that scores those logs against explicit pass/fail limits, including temperature, vibration, duty-cycle, and accelerated-life sweeps.
+
+The vehicle model is scripted, not a flight controller.
 
 ## Layout
 
 ```
-src/reliability_lab/   simulator, profiles, faults, schema, CLI
-tests/                 pytest suite
+src/reliability_lab/   simulator, profiles, faults, schema, test plan, CLI
+tests/                 pytest suite, including one test per validation case
 samples/               logs produced by the commands below
 ```
 
@@ -127,16 +129,39 @@ heat_w * (exp(min(rate_per_s * elapsed, exp_cap)) - 1)   watts
 
 Defaults: onset 18 s, `heat_w` 40, `rate_per_s` 0.12, `exp_cap` 3.
 
+## Phase 2: test-plan runner
+
+`reliability-lab run-plan` simulates each case and scores every criterion. The process exits 0 when all selected cases pass and 1 when any criterion fails. The same cases are pytest items in `tests/test_validation_plan.py`, so `python3 -m pytest` runs the plan too.
+
+```bash
+reliability-lab run-plan
+reliability-lab run-plan --suite performance
+reliability-lab run-plan --suite accelerated_life --format json
+```
+
+Suites:
+
+| Suite | What it runs |
+| --- | --- |
+| `performance` | One nominal cycle: cruise track, takeoff and landing, powertrain, IMU and vibration |
+| `reliability` | Two nominal cycles: voltage floor, bay temperature, RPM |
+| `environmental` | Ambient sweep (-15, 0, 25, 40, 55 C) and vibration sweep (0.05 to 1.60 g RMS), other axes held |
+| `stress` | Duty-cycle sweep (0.30 to 0.90) plus the built-in `max_stress` profile |
+| `accelerated_life` | 2×2×2 grid of 40/55 C, 0.80/1.60 g, duty 0.75/0.95, three cycles each |
+
+Each case carries its own limits (minimum cruise altitude, voltage floor, RMS band, and so on). A criterion is `statistic(signal) compared with a limit`, optionally during one flight phase. The text report prints every criterion with the observed value. Sweep points use `SimConfig.environment` so temperature, vibration, and duty can move independently of the five built-in profiles.
+
+The shipped plan injects no faults. Limits for a healthy run:
+
+* nominal pack voltage stays at or above 14.5 V for one or two cycles
+* accelerated-life voltage stays at or above 12.0 V and bay temperature stays at or below 150 C
+* cruise altitude stays inside 19.5–20.5 m and cruise speed inside 5.9–6.1 m/s
+* measured vibration RMS stays within 10% of the commanded RMS
+
 ## Tests
 
 ```bash
 python3 -m pytest
 ```
 
-The suite checks three things:
-
-* the same seed, profile, and fault reproduce the same records and the same file bytes
-* written CSV and JSONL logs satisfy the schema (required fields, types, ranges, monotonic time, known phases)
-* each fault measurably changes its target signal, and larger parameters change it more
-
-Profile tests check that ambient temperature, vibration RMS, and duty cycle each move the signal they are supposed to move.
+Phase 1 checks determinism, schema validity, and that each fault mode moves its target signal. Phase 2 checks that every validation case passes, that hotter, rougher, and higher-duty sweeps move temperature, vibration RMS, and current in that order, and that voltage sag, sensor drift, and thermal runaway each fail the criterion aimed at that signal.

@@ -1,3 +1,3 @@
-"""ReliabilityLab phase 1: deterministic drone telemetry and fault injection."""
+"""ReliabilityLab: drone telemetry simulation and a pytest validation runner."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

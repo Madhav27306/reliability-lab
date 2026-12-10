@@ -1,4 +1,4 @@
-"""Command-line entry point for generating telemetry logs."""
+"""Command-line entry point for log generation and the validation plan."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ from pathlib import Path
 
 from reliability_lab import __version__
 from reliability_lab.faults import FAULT_TYPES, build_fault
+from reliability_lab.plan import validation_plan
 from reliability_lab.profiles import PROFILES
+from reliability_lab.runner import PLAN_SUITES, TestPlan, format_json, format_report, run_plan
 from reliability_lab.schema import COLUMNS, SCHEMA_VERSION
 from reliability_lab.simulator import SimConfig
 from reliability_lab.writer import meta_path_for, write_log
@@ -30,7 +32,7 @@ SUMMARY_FIELDS = (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reliability-lab",
-        description="Generate deterministic drone telemetry logs with optional fault injection.",
+        description="Generate drone telemetry and run the phase-2 validation plan.",
     )
     parser.add_argument("--version", action="version", version=f"reliability-lab {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -56,6 +58,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override one fault parameter. Repeat for each parameter.",
     )
 
+    run_plan_parser = subparsers.add_parser(
+        "run-plan",
+        help="Run performance, reliability, and profile-sweep cases",
+    )
+    run_plan_parser.add_argument(
+        "--suite",
+        default="all",
+        help=f"Suite to run. One of: all, {', '.join(PLAN_SUITES)}. Default: all.",
+    )
+    run_plan_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Report format. Default: text.",
+    )
+
     subparsers.add_parser("list-profiles", help="List environmental and stress profiles")
     subparsers.add_parser("list-faults", help="List fault modes and their parameters")
     subparsers.add_parser("schema", help="Print the telemetry sample schema")
@@ -70,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "generate":
             return _generate(args)
+        if args.command == "run-plan":
+            return _run_plan(args)
         if args.command == "list-profiles":
             return _list_profiles()
         if args.command == "list-faults":
@@ -99,6 +119,23 @@ def _generate(args: argparse.Namespace) -> int:
     print(f"metadata: {meta_path_for(output)}")
     print(_summarize(records))
     return 0
+
+
+def execute_plan(plan: TestPlan | None = None, suite: str = "all", fmt: str = "text") -> tuple[int, str]:
+    """Run a plan and return ``(status, report)``. Status is 0 on pass and 1 on fail."""
+
+    if fmt not in ("text", "json"):
+        raise ValueError(f"unsupported report format {fmt!r}; expected text or json")
+    selected = validation_plan() if plan is None else plan
+    result = run_plan(selected, suite)
+    body = format_json(result) if fmt == "json" else format_report(result)
+    return (0 if result.passed else 1), body
+
+
+def _run_plan(args: argparse.Namespace) -> int:
+    code, text = execute_plan(suite=args.suite, fmt=args.format)
+    print(text, end="" if text.endswith("\n") else "\n")
+    return code
 
 
 def _parse_params(items: list[str]) -> dict[str, str]:
