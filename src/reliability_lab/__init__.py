@@ -1,3 +1,3 @@
-"""ReliabilityLab: drone telemetry simulation and a pytest validation runner."""
+"""ReliabilityLab: drone telemetry, validation runs, and lifetime statistics."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

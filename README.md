@@ -2,7 +2,7 @@
 
 Test harness for a **simulated** autonomous multirotor.
 
-Phase 1 is a deterministic device-under-test: a seed, a named stress profile, and optional fault parameters always write the same telemetry log. Phase 2 is a pytest test-plan runner that scores those logs against explicit pass/fail limits, including temperature, vibration, duty-cycle, and accelerated-life sweeps.
+Phase 1 is a deterministic device-under-test: a seed, a named stress profile, and optional fault parameters always write the same telemetry log. Phase 2 is a pytest test-plan runner that scores those logs against explicit pass/fail limits, including temperature, vibration, duty-cycle, and accelerated-life sweeps. Phase 3 summarizes failure rate and cycles to failure, fits a Weibull from the probability plot, and writes matplotlib charts.
 
 The vehicle model is scripted, not a flight controller.
 
@@ -158,10 +158,35 @@ The shipped plan injects no faults. Limits for a healthy run:
 * cruise altitude stays inside 19.5–20.5 m and cruise speed inside 5.9–6.1 m/s
 * measured vibration RMS stays within 10% of the commanded RMS
 
+## Phase 3: statistics and plots
+
+`reliability-lab life-summary` runs two studies and writes PNG charts:
+
+```bash
+reliability-lab life-summary --output-dir plots
+reliability-lab life-summary --study duty --output-dir plots
+```
+
+The duty study holds 25 C and 0.08 g RMS, steps duty through 0.40, 0.60, 0.80, and 0.95, and calls the runner criterion `min(battery_voltage_v) >= 14`. The horizon is 6 cycles. A unit that is still above 14 V is right-censored. The thermal study flies the built-in `max_stress` profile until bay temperature exceeds 120 C. Eight seeds supply the Weibull sample.
+
+For each group the table reports:
+
+* unit failure fraction (failures / units)
+* failures per cycle (failures / total time on test)
+* mean cycles to failure of the units that failed
+* Weibull shape (beta) and scale (eta), from a median-rank regression
+
+A Weibull is reported when a group has at least three failures at different times. Otherwise the shape and scale columns are `n/a`. Charts:
+
+* `duty_cycles_to_failure.png` and `duty_failure_rate.png` for the duty trend
+* `thermal_weibull.png` for the temperature-ceiling wear-out plot
+
+Failure time is the end of the first sample whose log prefix fails the criterion, measured in cycle units (60 s).
+
 ## Tests
 
 ```bash
 python3 -m pytest
 ```
 
-Phase 1 checks determinism, schema validity, and that each fault mode moves its target signal. Phase 2 checks that every validation case passes, that hotter, rougher, and higher-duty sweeps move temperature, vibration RMS, and current in that order, and that voltage sag, sensor drift, and thermal runaway each fail the criterion aimed at that signal.
+Phase 1 checks determinism, schema validity, and that each fault mode moves its target signal. Phase 2 checks that every validation case passes, that hotter, rougher, and higher-duty sweeps move temperature, vibration RMS, and current in that order, and that voltage sag, sensor drift, and thermal runaway each fail the criterion aimed at that signal. Phase 3 checks the failure-rate and Weibull math on known samples, writes PNG charts, and checks that higher duty reaches the voltage floor sooner.

@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reliability-lab"
-version = "0.2.0"
-description = "Deterministic drone telemetry simulator and pytest validation runner."
+version = "0.3.0"
+description = "Drone telemetry simulator, validation runner, and lifetime statistics."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Madhav Gupta" }]
-dependencies = []
+dependencies = ["matplotlib>=3.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

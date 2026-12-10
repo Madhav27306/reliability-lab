@@ -1,4 +1,4 @@
-"""Command-line entry point for log generation and the validation plan."""
+"""Command-line entry point for logs, validation plans, and life summaries."""
 
 from __future__ import annotations
 
@@ -9,9 +9,18 @@ from pathlib import Path
 
 from reliability_lab import __version__
 from reliability_lab.faults import FAULT_TYPES, build_fault
+from reliability_lab.lifetime import (
+    DUTY_STUDY_NOTE,
+    THERMAL_STUDY_NOTE,
+    duty_voltage_specs,
+    run_life_study,
+    thermal_wearout_specs,
+)
 from reliability_lab.plan import validation_plan
+from reliability_lab.plots import export_life_charts
 from reliability_lab.profiles import PROFILES
 from reliability_lab.runner import PLAN_SUITES, TestPlan, format_json, format_report, run_plan
+from reliability_lab.stats import format_life_summary, summarize
 from reliability_lab.schema import COLUMNS, SCHEMA_VERSION
 from reliability_lab.simulator import SimConfig
 from reliability_lab.writer import meta_path_for, write_log
@@ -32,7 +41,7 @@ SUMMARY_FIELDS = (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reliability-lab",
-        description="Generate drone telemetry and run the phase-2 validation plan.",
+        description="Generate drone telemetry, run validation plans, and summarize lifetime.",
     )
     parser.add_argument("--version", action="version", version=f"reliability-lab {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -74,6 +83,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Report format. Default: text.",
     )
 
+    life = subparsers.add_parser("life-summary", help="Failure rate, mean life, Weibull fit, and charts")
+    life.add_argument(
+        "--output-dir",
+        default="plots",
+        help="Directory for PNG charts. Default: plots.",
+    )
+    life.add_argument(
+        "--study",
+        choices=("all", "duty", "thermal"),
+        default="all",
+        help="Which life study to run. Default: all.",
+    )
+
     subparsers.add_parser("list-profiles", help="List environmental and stress profiles")
     subparsers.add_parser("list-faults", help="List fault modes and their parameters")
     subparsers.add_parser("schema", help="Print the telemetry sample schema")
@@ -90,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
             return _generate(args)
         if args.command == "run-plan":
             return _run_plan(args)
+        if args.command == "life-summary":
+            return _life_summary(args)
         if args.command == "list-profiles":
             return _list_profiles()
         if args.command == "list-faults":
@@ -136,6 +160,35 @@ def _run_plan(args: argparse.Namespace) -> int:
     code, text = execute_plan(suite=args.suite, fmt=args.format)
     print(text, end="" if text.endswith("\n") else "\n")
     return code
+
+
+def execute_life_summary(output_dir: Path | str, study: str = "all") -> tuple[int, str]:
+    """Run a life study, write charts, and return ``(0, report)``."""
+
+    if study not in ("all", "duty", "thermal"):
+        raise ValueError(f"unknown life study {study!r}; expected one of: all, duty, thermal")
+    directory = Path(output_dir)
+    sections: list[str] = []
+    if study in ("all", "duty"):
+        sections.append(_export_study("duty", duty_voltage_specs(), DUTY_STUDY_NOTE, directory))
+    if study in ("all", "thermal"):
+        sections.append(_export_study("thermal", thermal_wearout_specs(), THERMAL_STUDY_NOTE, directory))
+    return 0, "\n\n".join(sections) + "\n"
+
+
+def _export_study(stem: str, specs: tuple, note: str, directory: Path) -> str:
+    observations = run_life_study(specs)
+    summaries = summarize(observations)
+    paths = export_life_charts(summaries, observations, directory, stem)
+    lines = [note, format_life_summary(summaries)]
+    lines.extend(f"chart {path}" for path in paths)
+    return "\n".join(lines)
+
+
+def _life_summary(args: argparse.Namespace) -> int:
+    _code, text = execute_life_summary(args.output_dir, args.study)
+    print(text, end="" if text.endswith("\n") else "\n")
+    return 0
 
 
 def _parse_params(items: list[str]) -> dict[str, str]:
