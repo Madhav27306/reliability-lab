@@ -1,4 +1,4 @@
-"""Command-line entry point for logs, validation plans, and life summaries."""
+"""Command-line entry point for logs, validation, life summaries, and the failure report."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from reliability_lab.lifetime import (
     thermal_wearout_specs,
 )
 from reliability_lab.plan import validation_plan
+from reliability_lab.report import build_failure_report, export_report, format_report_summary
 from reliability_lab.plots import export_life_charts
 from reliability_lab.profiles import PROFILES
 from reliability_lab.runner import PLAN_SUITES, TestPlan, format_json, format_report, run_plan
@@ -41,7 +42,7 @@ SUMMARY_FIELDS = (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reliability-lab",
-        description="Generate drone telemetry, run validation plans, and summarize lifetime.",
+        description="Generate telemetry, score it, summarize life, and write the failure report.",
     )
     parser.add_argument("--version", action="version", version=f"reliability-lab {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -96,6 +97,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Which life study to run. Default: all.",
     )
 
+    report_parser = subparsers.add_parser(
+        "report",
+        help="Group failures by root-cause signature and write Markdown plus charts",
+    )
+    report_parser.add_argument(
+        "--output-dir",
+        default="reports",
+        help="Directory for failure_report.md and PNG charts. Default: reports.",
+    )
+
     subparsers.add_parser("list-profiles", help="List environmental and stress profiles")
     subparsers.add_parser("list-faults", help="List fault modes and their parameters")
     subparsers.add_parser("schema", help="Print the telemetry sample schema")
@@ -114,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_plan(args)
         if args.command == "life-summary":
             return _life_summary(args)
+        if args.command == "report":
+            return _report(args)
         if args.command == "list-profiles":
             return _list_profiles()
         if args.command == "list-faults":
@@ -187,6 +200,22 @@ def _export_study(stem: str, specs: tuple, note: str, directory: Path) -> str:
 
 def _life_summary(args: argparse.Namespace) -> int:
     _code, text = execute_life_summary(args.output_dir, args.study)
+    print(text, end="" if text.endswith("\n") else "\n")
+    return 0
+
+
+def execute_failure_report(output_dir: Path | str) -> tuple[int, str]:
+    """Build the failure report, write Markdown and charts, and return ``(0, summary)``."""
+
+    report = build_failure_report()
+    paths = export_report(report, output_dir)
+    lines = [format_report_summary(report)]
+    lines.extend(f"wrote {path}" for path in paths)
+    return 0, "\n".join(lines) + "\n"
+
+
+def _report(args: argparse.Namespace) -> int:
+    _code, text = execute_failure_report(args.output_dir)
     print(text, end="" if text.endswith("\n") else "\n")
     return 0
 

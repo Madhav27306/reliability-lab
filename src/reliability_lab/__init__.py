@@ -1,3 +1,3 @@
-"""ReliabilityLab: drone telemetry, validation runs, and lifetime statistics."""
+"""ReliabilityLab: drone telemetry, validation, life statistics, and failure reports."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

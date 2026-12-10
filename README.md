@@ -1,20 +1,26 @@
 # ReliabilityLab
 
-Test harness for a **simulated** autonomous multirotor.
+Reliability harness for a simulated multirotor. One pipeline generates deterministic telemetry, scores it against explicit limits, estimates cycles to failure, and writes a failure-analysis report grouped by root-cause signature.
 
-Phase 1 is a deterministic device-under-test: a seed, a named stress profile, and optional fault parameters always write the same telemetry log. Phase 2 is a pytest test-plan runner that scores those logs against explicit pass/fail limits, including temperature, vibration, duty-cycle, and accelerated-life sweeps. Phase 3 summarizes failure rate and cycles to failure, fits a Weibull from the probability plot, and writes matplotlib charts.
+The vehicle is a scripted model, not a flight controller. Design notes and limits are in [NOTES.md](NOTES.md).
 
-The vehicle model is scripted, not a flight controller.
+| Phase | What it adds |
+| --- | --- |
+| 1 | Seeded telemetry, stress profiles, and fault injection (voltage sag, sensor drift, thermal runaway) |
+| 2 | Pytest plan with pass/fail limits and sweeps of temperature, vibration, and duty |
+| 3 | Failure rate, mean cycles to failure, a Weibull fit, and trend charts |
+| 4 | Failure report: signatures, mitigations, Markdown, and charts |
 
 ## Layout
 
 ```
-src/reliability_lab/   simulator, profiles, faults, schema, test plan, CLI
+src/reliability_lab/   simulator, plan runner, life statistics, failure report, CLI
 tests/                 pytest suite, including one test per validation case
-samples/               logs produced by the commands below
+samples/               example logs from the generate commands
+NOTES.md               model assumptions, signature rules, and what this is not
 ```
 
-Runtime dependencies: the Python standard library (3.10+). Tests need pytest.
+Python 3.10+. Runtime dependency: matplotlib. Tests need pytest.
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -183,10 +189,30 @@ A Weibull is reported when a group has at least three failures at different time
 
 Failure time is the end of the first sample whose log prefix fails the criterion, measured in cycle units (60 s).
 
+## Phase 4: failure-analysis report
+
+`reliability-lab report` compares injected faults with a healthy log, runs the duty and thermal life studies, and groups every failure by signature. Each group has a mechanism and a mitigation. Censored life-test units are counted and are not failures.
+
+```bash
+reliability-lab report --output-dir reports
+```
+
+That writes `reports/failure_report.md`, `reports/failures_by_signature.png`, and `reports/cycles_by_signature.png`.
+
+| Signature | How it is recognized |
+| --- | --- |
+| `battery_voltage_sag` | Voltage falls and current does not |
+| `sensor_drift` | Exactly one sensor channel leaves the healthy trace |
+| `thermal_runaway` | Bay temperature runs away and the load trace does not |
+| `duty_voltage_wear` | Healthy pack crosses 14 V because duty is high |
+| `thermal_wearout` | Healthy bay on `max_stress` crosses 120 C |
+
+On this model the campaign is 17 failures and 2 censored units: one of each injected fault, 6 duty-wear failures (duties 0.60, 0.80, and 0.95, two seeds), 8 thermal-wear failures, and duty 0.40 surviving the horizon.
+
 ## Tests
 
 ```bash
 python3 -m pytest
 ```
 
-Phase 1 checks determinism, schema validity, and that each fault mode moves its target signal. Phase 2 checks that every validation case passes, that hotter, rougher, and higher-duty sweeps move temperature, vibration RMS, and current in that order, and that voltage sag, sensor drift, and thermal runaway each fail the criterion aimed at that signal. Phase 3 checks the failure-rate and Weibull math on known samples, writes PNG charts, and checks that higher duty reaches the voltage floor sooner.
+Phase 1 checks determinism, schema validity, and that each fault mode moves its target signal. Phase 2 checks that every validation case passes, that hotter, rougher, and higher-duty sweeps move temperature, vibration RMS, and current in that order, and that voltage sag, sensor drift, and thermal runaway each fail the criterion aimed at that signal. Phase 3 checks the failure-rate and Weibull math on known samples, writes PNG charts, and checks that higher duty reaches the voltage floor sooner. Phase 4 checks that each injected fault and each life-test limit lands in its signature, that the Markdown lists the mitigations, and that the chart files are PNGs.

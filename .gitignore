@@ -14,6 +14,7 @@ build/
 *.log
 logs/
 plots/
+reports/
 .DS_Store
 .idea/
 .vscode/
