@@ -1,0 +1,175 @@
+{
+  "columns": [
+    {
+      "description": "Time since the start of the run.",
+      "kind": "float",
+      "name": "t_s",
+      "unit": "s"
+    },
+    {
+      "description": "Flight-cycle index, starting at 0.",
+      "kind": "int",
+      "name": "cycle",
+      "unit": ""
+    },
+    {
+      "description": "Flight phase: preflight, takeoff, cruise, maneuver, landing, or cooldown.",
+      "kind": "str",
+      "name": "phase",
+      "unit": ""
+    },
+    {
+      "description": "Battery pack terminal voltage.",
+      "kind": "float",
+      "name": "battery_voltage_v",
+      "unit": "V"
+    },
+    {
+      "description": "Battery pack discharge current.",
+      "kind": "float",
+      "name": "battery_current_a",
+      "unit": "A"
+    },
+    {
+      "description": "Front-left motor speed.",
+      "kind": "float",
+      "name": "motor_rpm_1",
+      "unit": "rpm"
+    },
+    {
+      "description": "Front-right motor speed.",
+      "kind": "float",
+      "name": "motor_rpm_2",
+      "unit": "rpm"
+    },
+    {
+      "description": "Rear-left motor speed.",
+      "kind": "float",
+      "name": "motor_rpm_3",
+      "unit": "rpm"
+    },
+    {
+      "description": "Rear-right motor speed.",
+      "kind": "float",
+      "name": "motor_rpm_4",
+      "unit": "rpm"
+    },
+    {
+      "description": "Front-left motor thrust.",
+      "kind": "float",
+      "name": "motor_thrust_n_1",
+      "unit": "N"
+    },
+    {
+      "description": "Front-right motor thrust.",
+      "kind": "float",
+      "name": "motor_thrust_n_2",
+      "unit": "N"
+    },
+    {
+      "description": "Rear-left motor thrust.",
+      "kind": "float",
+      "name": "motor_thrust_n_3",
+      "unit": "N"
+    },
+    {
+      "description": "Rear-right motor thrust.",
+      "kind": "float",
+      "name": "motor_thrust_n_4",
+      "unit": "N"
+    },
+    {
+      "description": "Navigation-frame specific force, east axis, including vibration.",
+      "kind": "float",
+      "name": "imu_accel_x_mps2",
+      "unit": "m/s^2"
+    },
+    {
+      "description": "Navigation-frame specific force, north axis, including vibration.",
+      "kind": "float",
+      "name": "imu_accel_y_mps2",
+      "unit": "m/s^2"
+    },
+    {
+      "description": "Navigation-frame specific force, up axis. About +9.81 m/s^2 at rest.",
+      "kind": "float",
+      "name": "imu_accel_z_mps2",
+      "unit": "m/s^2"
+    },
+    {
+      "description": "Roll-rate gyro.",
+      "kind": "float",
+      "name": "imu_gyro_x_rps",
+      "unit": "rad/s"
+    },
+    {
+      "description": "Pitch-rate gyro.",
+      "kind": "float",
+      "name": "imu_gyro_y_rps",
+      "unit": "rad/s"
+    },
+    {
+      "description": "Yaw-rate gyro.",
+      "kind": "float",
+      "name": "imu_gyro_z_rps",
+      "unit": "rad/s"
+    },
+    {
+      "description": "GPS latitude.",
+      "kind": "float",
+      "name": "gps_lat_deg",
+      "unit": "deg"
+    },
+    {
+      "description": "GPS longitude.",
+      "kind": "float",
+      "name": "gps_lon_deg",
+      "unit": "deg"
+    },
+    {
+      "description": "GPS altitude above the simulated home.",
+      "kind": "float",
+      "name": "gps_alt_m",
+      "unit": "m"
+    },
+    {
+      "description": "Scripted ground-speed magnitude.",
+      "kind": "float",
+      "name": "gps_speed_mps",
+      "unit": "m/s"
+    },
+    {
+      "description": "Lumped electronics-bay temperature.",
+      "kind": "float",
+      "name": "temperature_c",
+      "unit": "degC"
+    },
+    {
+      "description": "Vertical vibration component. Its long-run RMS matches the active profile.",
+      "kind": "float",
+      "name": "vibration_g",
+      "unit": "g"
+    }
+  ],
+  "cycles": 1,
+  "duration_s": 60.0,
+  "fault": {
+    "extra_resistance_ohm": 0.12,
+    "mode": "battery_voltage_sag",
+    "onset_s": 15.0,
+    "ramp_s": 8.0,
+    "voltage_offset_v": 1.8
+  },
+  "format": "csv",
+  "profile": {
+    "ambient_temp_c": 48.0,
+    "description": "Hot bay with strong vibration and a high throttle duty cycle.",
+    "duty_cycle": 0.8,
+    "name": "hot_high_vibration",
+    "vibration_g_rms": 1.1
+  },
+  "sample_count": 600,
+  "sample_rate_hz": 10.0,
+  "schema_version": "1.0.0",
+  "seed": 7
+}

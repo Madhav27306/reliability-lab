@@ -1,0 +1,142 @@
+# ReliabilityLab
+
+Phase 1 of a test harness for a **simulated** autonomous multirotor. This package is a deterministic device-under-test: given a seed, a named stress profile, and optional fault parameters, it writes the same drone telemetry log every time.
+
+The vehicle model is scripted, not a flight controller. It is here so later reliability tests have repeatable logs to score.
+
+## Layout
+
+```
+src/reliability_lab/   simulator, profiles, faults, schema, CLI
+tests/                 pytest suite
+samples/               logs produced by the commands below
+```
+
+Runtime dependencies: the Python standard library (3.10+). Tests need pytest.
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 -m pip install -e ".[dev]"
+```
+
+`pip install -e .` is enough to get the `reliability-lab` command. `python -m reliability_lab` works with `PYTHONPATH=src` if you skip the install.
+
+## Generate a log
+
+```bash
+reliability-lab list-profiles
+reliability-lab list-faults
+reliability-lab schema
+
+reliability-lab generate \
+  --profile nominal \
+  --seed 42 \
+  --cycles 2 \
+  --rate 10 \
+  --format jsonl \
+  --output samples/nominal_seed42.jsonl
+
+reliability-lab generate \
+  --profile hot_high_vibration \
+  --seed 7 \
+  --cycles 1 \
+  --fault battery_voltage_sag \
+  --param voltage_offset_v=1.8 \
+  --format csv \
+  --output samples/hot_sag_seed7.csv
+```
+
+Each log is accompanied by a sidecar, `*.meta.json`, containing the schema version, seed, profile, fault parameters, and column list. Sample rows do not repeat that metadata.
+
+`--fault` is `none` (default), `battery_voltage_sag`, `sensor_drift`, or `thermal_runaway`. Repeat `--param key=value` to override any field of that fault. Defaults are the dataclass defaults in `src/reliability_lab/faults.py`.
+
+## Flight cycle
+
+Each cycle is 60 seconds, sampled evenly at `--rate` Hz. State of charge and bay temperature carry from cycle to cycle. GPS position continues.
+
+| Phase | Duration | What the script does |
+| --- | --- | --- |
+| preflight | 4 s | On the pad, motors at idle |
+| takeoff | 8 s | Climb to 20 m |
+| cruise | 28 s | East at 6 m/s, altitude held |
+| maneuver | 10 s | Constant-rate left turn |
+| landing | 8 s | Descend to the pad |
+| cooldown | 2 s | Motors back to idle |
+
+Noise is a fixed integer hash of `(seed, sample index, channel)`, not `random`. The same inputs reproduce the file bytes.
+
+## Schema
+
+Schema version **1.0.0**. Canonical definition: `src/reliability_lab/schema.py`. One record per sample. JSONL is one JSON object per line, in the column order below. CSV uses the same header and writes floats with 6 digits after the decimal.
+
+| Field | Type | Unit | Meaning |
+| --- | --- | --- | --- |
+| `t_s` | float | s | Time since run start |
+| `cycle` | int | | Flight-cycle index, from 0 |
+| `phase` | str | | One of the six phases above |
+| `battery_voltage_v` | float | V | Pack terminal voltage |
+| `battery_current_a` | float | A | Pack discharge current |
+| `motor_rpm_1` .. `motor_rpm_4` | float | rpm | FL, FR, RL, RR motor speed |
+| `motor_thrust_n_1` .. `motor_thrust_n_4` | float | N | FL, FR, RL, RR thrust |
+| `imu_accel_x_mps2` | float | m/s^2 | Specific force, east (navigation frame) |
+| `imu_accel_y_mps2` | float | m/s^2 | Specific force, north |
+| `imu_accel_z_mps2` | float | m/s^2 | Specific force, up. About +9.81 at rest |
+| `imu_gyro_x_rps` | float | rad/s | Roll rate |
+| `imu_gyro_y_rps` | float | rad/s | Pitch rate |
+| `imu_gyro_z_rps` | float | rad/s | Yaw rate |
+| `gps_lat_deg` | float | deg | Latitude. Home is 37.4275 N |
+| `gps_lon_deg` | float | deg | Longitude. Home is 122.1697 W |
+| `gps_alt_m` | float | m | Altitude above home |
+| `gps_speed_mps` | float | m/s | Scripted ground-speed magnitude |
+| `temperature_c` | float | degC | Lumped electronics-bay temperature |
+| `vibration_g` | float | g | Vertical vibration component |
+
+IMU axes are navigation-frame (east, north, up), not body axes. Accelerometers read specific force, so a stationary vehicle reports about `+9.81` on `imu_accel_z_mps2`.
+
+## Profiles
+
+| Profile | Ambient | Vibration RMS | Duty cycle |
+| --- | --- | --- | --- |
+| `nominal` | 25 C | 0.08 g | 0.50 |
+| `hot_high_vibration` | 48 C | 1.10 g | 0.80 |
+| `cold_soak` | -15 C | 0.12 g | 0.40 |
+| `endurance` | 32 C | 0.20 g | 0.60 |
+| `max_stress` | 55 C | 1.60 g | 0.95 |
+
+Duty cycle is the fraction of maximum thrust (thrust-to-weight 2.2 at duty 1 and phase factor 1) commanded in each phase. Phase factors scale that command: takeoff 1.00, maneuver 0.86, cruise 0.70, landing 0.60, preflight 0.18, cooldown 0.10.
+
+## Faults
+
+All three faults are parameterized. Until the onset (or drift start) time, the faulty log matches the healthy log for the same seed and profile.
+
+**`battery_voltage_sag`** targets `battery_voltage_v`. Load current is unchanged. Progress `p` goes from 0 to 1 over `ramp_s` after `onset_s`.
+
+```
+V = V_oc - I * (R_int + extra_resistance_ohm * p) - voltage_offset_v * p + ripple
+```
+
+`ripple` is a seed-dependent term in `[-0.05 p, +0.05 p]` volts. Defaults: onset 15 s, ramp 8 s, extra resistance 0.12 ohm, offset 1.5 V.
+
+**`sensor_drift`** adds `initial_offset + rate_per_s * (t - start_s)` to one channel after `start_s`. The default channel is `imu_accel_x_mps2`, default rate `0.05` in that channel's units per second, default start 10 s. `rate_per_s` may be negative. Any float channel except `t_s` is allowed.
+
+**`thermal_runaway`** targets `temperature_c` only. After `onset_s`, extra bay heat is
+
+```
+heat_w * (exp(min(rate_per_s * elapsed, exp_cap)) - 1)   watts
+```
+
+Defaults: onset 18 s, `heat_w` 40, `rate_per_s` 0.12, `exp_cap` 3.
+
+## Tests
+
+```bash
+python3 -m pytest
+```
+
+The suite checks three things:
+
+* the same seed, profile, and fault reproduce the same records and the same file bytes
+* written CSV and JSONL logs satisfy the schema (required fields, types, ranges, monotonic time, known phases)
+* each fault measurably changes its target signal, and larger parameters change it more
+
+Profile tests check that ambient temperature, vibration RMS, and duty cycle each move the signal they are supposed to move.

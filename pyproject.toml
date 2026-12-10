@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reliability-lab"
+version = "0.1.0"
+description = "Deterministic drone telemetry simulator with seeded environmental stress and fault injection."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Madhav Gupta" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+reliability-lab = "reliability_lab.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
